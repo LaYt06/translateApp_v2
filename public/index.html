@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>WordFlow Pro — Gemini + Fallback</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #0f172a;
+            --card-bg: #1e293b;
+            --accent: #8b5cf6;
+            --accent-hover: #a78bfa;
+            --text-main: #f8fafc;
+            --text-dim: #94a3b8;
+            --border: #334155;
+            --success: #10b981;
+            --danger: #ef4444;
+            --secondary: #475569;
+            --reverso: #2ba5e0;
+            --edit: #3b82f6; 
+            --export: #f59e0b; 
+        }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; outline: none; }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text-main); margin: 0; padding: 0; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+
+        .header-tabs { display: flex; background: var(--card-bg); padding: 6px; margin: 15px; border-radius: 16px; border: 1px solid var(--border); flex-shrink: 0; }
+        .tab-btn { flex: 1; padding: 14px 5px; border-radius: 12px; border: none; background: transparent; color: var(--text-dim); font-weight: 600; font-size: 14px; cursor: pointer; transition: 0.2s; white-space: nowrap; }
+        .tab-btn.active { background: var(--accent); color: white; box-shadow: 0 4px 12px rgba(139, 92, 246, 0.3); }
+
+        .content { flex: 1; overflow-y: auto; padding: 0 15px 120px 15px; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; animation: fadeIn 0.3s ease; }
+
+        .input-card { background: var(--card-bg); border-radius: 20px; padding: 20px; border: 1px solid var(--border); margin-bottom: 15px; }
+        .lang-label { color: var(--accent-hover); font-size: 11px; font-weight: 800; margin-bottom: 8px; display: block; letter-spacing: 1px; }
+        textarea { width: 100%; background: transparent; border: none; color: white; font-size: 22px; font-weight: 500; resize: none; min-height: 120px; font-family: inherit; }
+        .output-card { background: #1e293b; border-radius: 20px; border-left: 6px solid var(--accent); padding: 20px; display: none; margin-top: 10px; }
+        
+        .btn { width: 100%; min-height: 60px; border-radius: 16px; border: none; font-weight: 700; font-size: 17px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; transition: opacity 0.2s;}
+        .btn:disabled { opacity: 0.6; cursor: wait; }
+        .btn-primary { background: var(--accent); color: white; }
+        .btn-success { background: var(--success); color: white; margin-top: 15px; }
+        .btn-context { background: var(--reverso); color: white; border: none; padding: 8px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; }
+        .btn-sm { flex: 1; min-height: 45px; border-radius: 10px; font-size: 13px; font-weight: 600; border: none; cursor: pointer; color: white; }
+        
+        .folder-actions { display: flex; gap: 8px; }
+        .btn-action { width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; cursor: pointer; transition: 0.2s; border: 1px solid transparent;}
+        
+        .btn-trash { background: rgba(239,68,68,0.15); color: var(--danger); border-color: rgba(239,68,68,0.3); }
+        .btn-trash:active { background: var(--danger); color: white; }
+        .btn-edit { background: rgba(59, 130, 246, 0.15); color: var(--edit); border-color: rgba(59, 130, 246, 0.3); }
+        .btn-edit:active { background: var(--edit); color: white; }
+        .btn-export { background: rgba(245, 158, 11, 0.15); color: var(--export); border-color: rgba(245, 158, 11, 0.3); }
+        .btn-export:active { background: var(--export); color: white; }
+
+        .folders-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .folder-item { background: var(--card-bg); border: 1px solid var(--border); border-radius: 16px; padding: 20px; display: flex; flex-direction: column; align-items: center; text-align: center; cursor: pointer; transition: transform 0.1s; }
+        .folder-item:active { transform: scale(0.96); background: #263346; }
+        .folder-icon { font-size: 32px; margin-bottom: 10px; }
+        .folder-name { font-weight: 600; font-size: 15px; color: var(--text-main); margin-bottom: 4px; word-break: break-word;}
+        .folder-count { font-size: 12px; color: var(--text-dim); }
+
+        .folder-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 15px; }
+        .folder-title { font-size: 20px; font-weight: 700; color: white; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+        .card { background: var(--card-bg); padding: 20px; border-radius: 20px; margin-bottom: 12px; border: 1px solid var(--border); }
+        .card-word { font-size: 20px; font-weight: 700; color: var(--accent-hover); display: flex; justify-content: space-between; align-items: center; }
+        .card-trans { margin-top: 15px; padding-top: 15px; border-top: 1px solid var(--border); display: none; }
+        .card.open .card-trans { display: block; animation: slideDown 0.2s ease; }
+        
+        /* СТИЛИ ТЕГОВ ПЕРЕВОДА */
+        .variant-tag { 
+            background: #0f172a; 
+            padding: 8px 14px; 
+            border-radius: 8px; 
+            display: inline-block; 
+            margin: 4px 4px 0 0; 
+            font-size: 14px; 
+            border: 1px solid var(--border);
+            cursor: pointer;
+            transition: all 0.2s;
+            user-select: none;
+        }
+        /* Стиль для выбранного тега */
+        .variant-tag.selected {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: white;
+            box-shadow: 0 2px 8px rgba(139, 92, 246, 0.4);
+        }
+        .variant-tag:hover {
+            border-color: var(--accent);
+        }
+
+        .filter-container { margin-bottom: 15px; }
+        .mobile-select-wrapper { position: relative; width: 100%; }
+        
+        .custom-select {
+            width: 100%;
+            background-color: var(--card-bg);
+            color: var(--text-main);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 16px 20px;
+            font-size: 16px;
+            font-weight: 500;
+            font-family: inherit;
+            appearance: none;
+            -webkit-appearance: none;
+            outline: none;
+            background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+            background-repeat: no-repeat;
+            background-position: right 15px center;
+            background-size: 20px;
+        }
+
+        .training-card { background: var(--card-bg); min-height: 300px; border-radius: 30px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 30px; border: 2px solid var(--border); margin-top: 10px; cursor: pointer; position: relative; }
+        .training-word { font-size: 32px; font-weight: 800; color: var(--text-main); }
+        .training-hint { color: var(--accent); font-size: 14px; margin-top: 20px; font-weight: 600; }
+        .training-result { font-size: 24px; color: var(--success); margin-top: 20px; display: none; }
+
+        .fab-container { position: fixed; bottom: 30px; right: 25px; display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 12px; z-index: 1000; }
+        .fab-main { width: 60px; height: 60px; border-radius: 50%; background: var(--accent); color: white; border: none; font-size: 24px; box-shadow: 0 8px 25px rgba(0,0,0,0.5); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        .fab-menu { display: none; flex-direction: column; gap: 10px; align-items: flex-end; }
+        .fab-menu.show { display: flex; }
+        .menu-item { background: var(--card-bg); color: white; padding: 12px 18px; border-radius: 12px; border: 1px solid var(--border); font-size: 14px; font-weight: 600; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.3); }
+
+        .fab-back {
+            position: fixed; bottom: 30px; left: 25px; background: var(--card-bg); color: white; border: 1px solid var(--border); padding: 12px 20px; border-radius: 30px; font-weight: 600; font-size: 15px; box-shadow: 0 8px 25px rgba(0,0,0,0.4); z-index: 1000; cursor: pointer; display: none; align-items: center; gap: 8px;
+        }
+
+        .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.9); display: none; align-items: center; justify-content: center; z-index: 2000; padding: 20px; }
+        .modal { background: var(--card-bg); width: 100%; max-width: 400px; border-radius: 24px; padding: 24px; border: 1px solid var(--border); }
+        .modal input { width: 100%; background: var(--bg); border: 1px solid var(--border); padding: 16px; border-radius: 12px; color: white; font-size: 16px; margin-bottom: 12px; }
+        .modal-label { font-size: 12px; color: var(--text-dim); margin-bottom: 5px; display: block; margin-left: 2px;}
+
+        #toast { position: fixed; bottom: 40px; left: 50%; transform: translateX(-50%); background: var(--success); color: white; padding: 12px 24px; border-radius: 50px; font-weight: 600; display: none; z-index: 3000; font-size: 14px; }
+        
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slideDown { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+
+<div class="header-tabs">
+    <button class="tab-btn active" onclick="switchTab('translator')">Переводчик</button>
+    <button class="tab-btn" onclick="switchTab('cards')">Карточки</button>
+    <button class="tab-btn" onclick="switchTab('training')">Тренировка</button>
+</div>
+
+<div class="content" onclick="closeMenu()">
+    <!-- ТАБ: ПЕРЕВОДЧИК -->
+    <div id="translator" class="tab-content active">
+        <div class="input-card">
+            <span class="lang-label">АНГЛИЙСКИЙ</span>
+            <textarea id="inp" placeholder="Введите текст... (Enter для перевода)" onkeypress="handleEnter(event)"></textarea>
+            <button id="translateBtn" class="btn btn-primary" onclick="doTranslate()">Перевести</button>
+        </div>
+        <div id="outBox" class="output-card">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <span class="lang-label" style="margin:0">ПЕРЕВОД (ВЫБЕРИТЕ НУЖНЫЕ)</span>
+                <a id="reversoLink" href="#" target="_blank" class="btn-context">🌐 Context</a>
+            </div>
+            <!-- Сюда вставляются теги -->
+            <div id="variants"></div>
+            <button class="btn btn-success" onclick="prepareSaveFromTranslator()">Сохранить в папку...</button>
+        </div>
+    </div>
+
+    <!-- ТАБ: КАРТОЧКИ -->
+    <div id="cards" class="tab-content">
+        <div id="foldersView">
+            <h3 style="margin-top:0; color:var(--text-dim); font-size:14px; font-weight:500">Ваши папки</h3>
+            <div class="folders-grid" id="foldersList"></div>
+        </div>
+        <div id="cardsView" style="display:none;">
+            <div class="folder-header">
+                <span id="currentFolderTitle" class="folder-title">Folder Name</span>
+                <div class="folder-actions">
+                    <button id="exportFolderBtn" class="btn-action btn-export" onclick="exportCurrentFolder()" title="Экспорт папки">📤</button>
+                    <button id="renameFolderBtn" class="btn-action btn-edit" onclick="openRenameModal()" title="Переименовать папку">✏️</button>
+                    <button id="deleteFolderBtn" class="btn-action btn-trash" onclick="deleteCurrentFolder()" title="Удалить папку">🗑</button>
+                </div>
+            </div>
+            <div id="cardsList"></div>
+        </div>
+    </div>
+
+    <!-- ТАБ: ТРЕНИРОВКА -->
+    <div id="training" class="tab-content">
+        <div class="filter-container">
+            <div class="mobile-select-wrapper">
+                <select id="trainingFilter" class="custom-select" onchange="startTraining()">
+                    <option value="all">Все папки</option>
+                </select>
+            </div>
+        </div>
+        <div id="trainingArea">
+            <div class="training-card" onclick="flipTrainingCard()">
+                <div class="training-word" id="tWord">Слово</div>
+                <div class="training-hint" id="tHint">Нажми, чтобы увидеть перевод</div>
+                <div class="training-result" id="tResult">Перевод</div>
+            </div>
+            <button class="btn btn-primary" style="margin-top:20px;" onclick="nextTrainingCard()">Следующее слово</button>
+        </div>
+        <div id="trainingEmpty" style="display:none; text-align:center; margin-top:50px;">
+            <p style="color:var(--text-dim)">В выбранной папке нет слов для тренировки.</p>
+        </div>
+    </div>
+</div>
+
+<button class="fab-back" id="backBtn" onclick="backToFolders()">⬅ Папки</button>
+
+<div class="fab-container">
+    <button class="fab-main" id="fabMain" onclick="toggleMenu(event)">☰</button>
+    <div class="fab-menu" id="fabMenu">
+        <div class="menu-item" onclick="openModal()">➕ Добавить слово</div>
+        <div class="menu-item" onclick="openCreateFolderModal()">📂 Создать папку</div>
+        <div class="menu-item" onclick="shuffleCards()">🔀 Перемешать (папку)</div>
+        <div class="menu-item" onclick="exportData()">📤 Экспорт (Всё)</div>
+        <div class="menu-item" onclick="document.getElementById('importFile').click()">📥 Импорт файла</div>
+    </div>
+</div>
+<input type="file" id="importFile" style="display:none" onchange="importData(event)">
+
+<!-- МОДАЛКИ -->
+<div class="modal-overlay" id="modal">
+    <div class="modal">
+        <h2 id="modalTitle" style="margin:0 0 15px 0; font-size:20px">Добавить слово</h2>
+        <span class="modal-label">Слово (En)</span>
+        <input type="text" id="mEn" placeholder="English Word">
+        <span class="modal-label">Перевод (через запятую)</span>
+        <input type="text" id="mRu" placeholder="Переводы...">
+        <span class="modal-label">Папка</span>
+        <div class="mobile-select-wrapper" style="margin-bottom:20px">
+            <select id="mFolder" class="custom-select"></select>
+        </div>
+        <button class="btn btn-primary" onclick="processModalSave()">Сохранить</button>
+        <button onclick="closeModal()" style="background:none; border:none; color:var(--text-dim); width:100%; margin-top:15px; font-weight:600">Отмена</button>
+    </div>
+</div>
+
+<div class="modal-overlay" id="renameModal">
+    <div class="modal">
+        <h2 style="margin:0 0 15px 0; font-size:20px">Переименовать папку</h2>
+        <input type="text" id="newFolderName" placeholder="Новое название">
+        <button class="btn btn-primary" onclick="saveRename()">Сохранить</button>
+        <button onclick="closeRenameModal()" style="background:none; border:none; color:var(--text-dim); width:100%; margin-top:15px; font-weight:600">Отмена</button>
+    </div>
+</div>
+
+<div class="modal-overlay" id="createFolderModal">
+    <div class="modal">
+        <h2 style="margin:0 0 15px 0; font-size:20px">Новая папка</h2>
+        <input type="text" id="newFolderInput" placeholder="Название папки">
+        <button class="btn btn-primary" onclick="processCreateFolder()">Создать</button>
+        <button onclick="closeCreateFolderModal()" style="background:none; border:none; color:var(--text-dim); width:100%; margin-top:15px; font-weight:600">Отмена</button>
+    </div>
+</div>
+
+<div id="toast">Готово!</div>
+
+<script>
+    // --- Инициализация БД ---
+    let db = JSON.parse(localStorage.getItem('wf_v8_cards')) || [];
+    let folders = JSON.parse(localStorage.getItem('wf_v8_folders')) || ['Общая'];
+
+    db.forEach(card => { if (!card.folder) card.folder = 'Общая'; });
+
+    let currentVariants = []; // Хранит все текущие варианты
+    let selectedVariants = new Set(); // Хранит выбранные пользователем
+
+    let editingId = null;
+    let currentTrainingIndex = -1;
+    let filteredTrainingDb = [];
+    let activeFolder = null; 
+
+    updateFolderSelects();
+
+    // --- НАВИГАЦИЯ ---
+    function switchTab(tabId) {
+        document.querySelectorAll('.tab-content, .tab-btn').forEach(el => el.classList.remove('active'));
+        document.getElementById(tabId).classList.add('active');
+        event.currentTarget.classList.add('active');
+        
+        document.getElementById('backBtn').style.display = 'none';
+
+        if(tabId === 'cards') {
+            activeFolder = null; 
+            renderCardsTab();
+        }
+        if(tabId === 'training') startTraining();
+        closeMenu();
+    }
+
+    function handleEnter(e) {
+        if(e.key === 'Enter') {
+            e.preventDefault();
+            doTranslate();
+        }
+    }
+
+    // --- ЛОГИКА ПЕРЕВОДА (GEMINI + FALLBACK + ВЫДЕЛЕНИЕ) ---
+
+    async function doTranslate() {
+        const text = document.getElementById('inp').value.trim();
+        if(!text) return;
+
+        const btn = document.getElementById('translateBtn');
+        const outBox = document.getElementById('outBox');
+        
+        btn.textContent = "Думаем...";
+        btn.disabled = true;
+        outBox.style.display = 'none';
+        
+        // Очищаем предыдущие состояния
+        currentVariants = [];
+        selectedVariants.clear();
+
+        document.getElementById('reversoLink').href = `https://context.reverso.net/translation/english-russian/${encodeURIComponent(text)}`;
+
+        try {
+            // Попытка 1: Gemini
+            const response = await fetch('/api/translate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ text: text })
+            });
+
+            if (!response.ok) throw new Error("Gemini Error");
+
+            const data = await response.json();
+            if (data.variants && Array.isArray(data.variants)) {
+                currentVariants = data.variants;
+                renderVariants(currentVariants);
+                showToast("Перевод: Gemini AI");
+            } else {
+                throw new Error("No variants from Gemini");
+            }
+
+        } catch (error) {
+            console.warn("Gemini упал, переключаемся на MyMemory:", error);
+            // Попытка 2: Старый API
+            doFallbackTranslate(text);
+        } finally {
+            btn.textContent = "Перевести";
+            btn.disabled = false;
+        }
+    }
+
+    function doFallbackTranslate(text) {
+        fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=en|ru`)
+            .then(res => res.json())
+            .then(data => {
+                const v = new Set();
+                if(data.responseData.translatedText) v.add(data.responseData.translatedText);
+                if(data.matches) data.matches.forEach(m => v.add(m.translation));
+                
+                // MyMemory иногда возвращает много мусора, берем топ-5
+                currentVariants = Array.from(v).slice(0, 5);
+                renderVariants(currentVariants);
+                showToast("Перевод: Резервный канал");
+            })
+            .catch(() => showToast("Ошибка сети (оба метода)", true));
+    }
+
+    // Отрисовка кликабельных тегов
+    function renderVariants(variants) {
+        const outBox = document.getElementById('outBox');
+        const container = document.getElementById('variants');
+        outBox.style.display = 'block';
+        container.innerHTML = "";
+
+        variants.forEach(variant => {
+            const tag = document.createElement('div');
+            tag.className = 'variant-tag';
+            tag.textContent = variant;
+            tag.onclick = () => toggleVariantSelection(tag, variant);
+            container.appendChild(tag);
+        });
+    }
+
+    function toggleVariantSelection(element, text) {
+        if (selectedVariants.has(text)) {
+            selectedVariants.delete(text);
+            element.classList.remove('selected');
+        } else {
+            selectedVariants.add(text);
+            element.classList.add('selected');
+        }
+    }
+
+    // Сохранение только выбранных (или всех, если ничего не выбрано)
+    function prepareSaveFromTranslator() {
+        const word = document.getElementById('inp').value.trim();
+        if(!word) return;
+        
+        let finalTranslations = [];
+        if (selectedVariants.size > 0) {
+            finalTranslations = Array.from(selectedVariants);
+        } else {
+            // Если пользователь ничего не кликнул, сохраняем всё (как раньше)
+            finalTranslations = currentVariants;
+        }
+
+        document.getElementById('mEn').value = word;
+        document.getElementById('mRu').value = finalTranslations.join(', ');
+        
+        openModal("Сохранить слово");
+        document.getElementById('outBox').style.display = 'none';
+        document.getElementById('inp').value = "";
+    }
+
+
+    // --- ПАПКИ И КАРТОЧКИ (БЕЗ ИЗМЕНЕНИЙ) ---
+    function openCreateFolderModal() {
+        document.getElementById('createFolderModal').style.display = 'flex';
+        document.getElementById('newFolderInput').value = "";
+        closeMenu();
+    }
+    function closeCreateFolderModal() { document.getElementById('createFolderModal').style.display = 'none'; }
+
+    function processCreateFolder() {
+        const nameInput = document.getElementById('newFolderInput');
+        const name = nameInput.value.trim();
+        if (name === "") { showToast("Введите название", true); return; }
+        if (folders.includes(name)) { showToast("Такая папка уже есть", true); return; }
+        folders.push(name);
+        saveFolders(); updateFolderSelects();
+        if(document.getElementById('cards').classList.contains('active') && activeFolder === null) renderCardsTab();
+        showToast(`Папка "${name}" создана`);
+        closeCreateFolderModal();
+    }
+
+    function renderCardsTab() {
+        const foldersView = document.getElementById('foldersView');
+        const cardsView = document.getElementById('cardsView');
+        const backBtn = document.getElementById('backBtn');
+        const deleteBtn = document.getElementById('deleteFolderBtn');
+        const renameBtn = document.getElementById('renameFolderBtn');
+
+        if (activeFolder === null) {
+            foldersView.style.display = 'block'; cardsView.style.display = 'none';
+            backBtn.style.display = 'none'; renderFoldersGrid();
+        } else {
+            foldersView.style.display = 'none'; cardsView.style.display = 'block';
+            backBtn.style.display = 'inline-flex';
+            document.getElementById('currentFolderTitle').innerText = activeFolder;
+            
+            if (activeFolder === 'Общая') { deleteBtn.style.display = 'none'; renameBtn.style.display = 'none'; } 
+            else { deleteBtn.style.display = 'flex'; renameBtn.style.display = 'flex'; }
+            renderCardsInFolder(activeFolder);
+        }
+    }
+
+    function renderFoldersGrid() {
+        const list = document.getElementById('foldersList');
+        list.innerHTML = "";
+        folders.forEach(folderName => {
+            const count = db.filter(c => c.folder === folderName).length;
+            const div = document.createElement('div');
+            div.className = 'folder-item';
+            div.onclick = () => openFolder(folderName);
+            div.innerHTML = `<div class="folder-icon">📁</div><div class="folder-name">${folderName}</div><div class="folder-count">${count} сл.</div>`;
+            list.appendChild(div);
+        });
+    }
+
+    function openFolder(name) { activeFolder = name; renderCardsTab(); }
+    function backToFolders() { activeFolder = null; renderCardsTab(); }
+
+    function deleteCurrentFolder() {
+        if (!activeFolder || activeFolder === 'Общая') return;
+        if (confirm(`Вы уверены, что хотите удалить папку "${activeFolder}" и ВСЕ слова в ней?`)) {
+            db = db.filter(c => c.folder !== activeFolder);
+            folders = folders.filter(f => f !== activeFolder);
+            saveFolders(); sync(); updateFolderSelects();
+            showToast("Папка удалена"); backToFolders();
+        }
+    }
+
+    function openRenameModal() {
+        if (!activeFolder || activeFolder === 'Общая') return;
+        document.getElementById('newFolderName').value = activeFolder;
+        document.getElementById('renameModal').style.display = 'flex';
+    }
+    function closeRenameModal() { document.getElementById('renameModal').style.display = 'none'; document.getElementById('newFolderName').value = ""; }
+
+    function saveRename() {
+        const newName = document.getElementById('newFolderName').value.trim();
+        if (!newName) { showToast("Имя не может быть пустым", true); return; }
+        if (folders.includes(newName) && newName !== activeFolder) { showToast("Папка уже существует", true); return; }
+
+        folders = folders.map(f => f === activeFolder ? newName : f);
+        db = db.map(c => c.folder === activeFolder ? {...c, folder: newName} : c);
+
+        activeFolder = newName; saveFolders(); sync(); updateFolderSelects(); renderCardsTab();
+        closeRenameModal(); showToast("Переименовано");
+    }
+
+    function exportCurrentFolder() {
+        if (!activeFolder) return;
+        const folderCards = db.filter(c => c.folder === activeFolder);
+        const exportObj = { version: 2, folders: [activeFolder], cards: folderCards };
+        downloadJSON(exportObj, `WF_Folder_${activeFolder}.json`);
+        showToast("Экспорт папки готов");
+    }
+
+    function renderCardsInFolder(folderName) {
+        const list = document.getElementById('cardsList');
+        const filteredDb = db.filter(c => c.folder === folderName);
+        list.innerHTML = filteredDb.length ? "" : `<p style='text-align:center; color:var(--text-dim); margin-top:60px;'>В этой папке пока пусто</p>`;
+        
+        filteredDb.forEach(item => {
+            const div = document.createElement('div');
+            div.className = 'card';
+            div.onclick = (e) => { if(!e.target.closest('button') && !e.target.closest('a') && !e.target.classList.contains('variant-tag')) div.classList.toggle('open'); };
+            div.innerHTML = `
+                <div class="card-word">${item.en} <button onclick="play('${item.en.replace(/'/g, "\\'")}')" style="background:none; border:none; font-size:20px;">🔊</button></div>
+                <div class="card-trans">
+                    <div style="margin-bottom:15px">${item.ru.map(r => `<div class="variant-tag" style="cursor:default">${r}</div>`).join('')}</div>
+                    <div style="display:flex; gap:10px;">
+                        <a href="https://context.reverso.net/translation/english-russian/${encodeURIComponent(item.en)}" target="_blank" class="btn-context" style="flex:none; min-height:45px;">🌐 Context</a>
+                        <button class="btn-sm" style="background:var(--secondary)" onclick="startEdit(${item.id})">Изменить</button>
+                        <button class="btn-sm" style="background:rgba(239,68,68,0.1); color:var(--danger)" onclick="deleteCard(${item.id})">Удалить</button>
+                    </div>
+                </div>`;
+            list.appendChild(div);
+        });
+    }
+
+    // --- ОБЩИЕ ФУНКЦИИ ---
+    function saveFolders() { localStorage.setItem('wf_v8_folders', JSON.stringify(folders)); }
+    function sync() { localStorage.setItem('wf_v8_cards', JSON.stringify(db)); }
+    
+    function updateFolderSelects() {
+        const options = folders.map(f => `<option value="${f}">${f}</option>`).join('');
+        const allOption = `<option value="all">Все папки</option>`;
+        const currentTrainFilter = document.getElementById('trainingFilter').value || 'all';
+        document.getElementById('trainingFilter').innerHTML = allOption + options;
+        document.getElementById('trainingFilter').value = currentTrainFilter;
+        document.getElementById('mFolder').innerHTML = options;
+    }
+
+    function deleteCard(id) { if(confirm("Удалить карточку?")) { db = db.filter(c => c.id !== id); sync(); renderCardsTab(); } }
+
+    function startEdit(id) {
+        const card = db.find(c => c.id === id); editingId = id;
+        document.getElementById('mEn').value = card.en;
+        document.getElementById('mRu').value = card.ru.join(', ');
+        document.getElementById('mFolder').value = card.folder;
+        openModal("Редактировать");
+    }
+
+    function openModal(t) { document.getElementById('modalTitle').innerText = t || "Добавить слово"; document.getElementById('modal').style.display = 'flex'; closeMenu(); }
+    function closeModal() { document.getElementById('modal').style.display = 'none'; editingId = null; document.getElementById('mEn').value = ""; document.getElementById('mRu').value = ""; }
+
+    function processModalSave() {
+        const en = document.getElementById('mEn').value.trim();
+        const ru = document.getElementById('mRu').value.trim();
+        const folder = document.getElementById('mFolder').value;
+        if(!en || !ru) { showToast("Заполните поля", true); return; }
+        const ruArr = ru.split(',').map(s => s.trim()).filter(s => s);
+        if(editingId) { db = db.map(c => c.id === editingId ? {...c, en, ru: ruArr, folder: folder} : c); } 
+        else { db.unshift({ id: Date.now(), en, ru: ruArr, folder: folder }); }
+        sync(); if(activeFolder === folder || activeFolder === null) renderCardsTab();
+        closeModal(); showToast("Сохранено");
+    }
+
+    function startTraining() {
+        const filter = document.getElementById('trainingFilter').value;
+        filteredTrainingDb = (filter === 'all') ? db : db.filter(c => c.folder === filter);
+        if (filteredTrainingDb.length === 0) {
+            document.getElementById('trainingArea').style.display = 'none'; document.getElementById('trainingEmpty').style.display = 'block';
+        } else {
+            document.getElementById('trainingArea').style.display = 'block'; document.getElementById('trainingEmpty').style.display = 'none';
+            nextTrainingCard();
+        }
+    }
+
+    function nextTrainingCard() {
+        if (filteredTrainingDb.length === 0) return;
+        currentTrainingIndex = Math.floor(Math.random() * filteredTrainingDb.length);
+        const card = filteredTrainingDb[currentTrainingIndex];
+        document.getElementById('tWord').innerText = card.en;
+        document.getElementById('tResult').innerText = card.ru.join(', ');
+        document.getElementById('tResult').style.display = 'none'; document.getElementById('tHint').style.display = 'block';
+    }
+
+    function flipTrainingCard() {
+        document.getElementById('tResult').style.display = 'block'; document.getElementById('tHint').style.display = 'none';
+        play(filteredTrainingDb[currentTrainingIndex].en);
+    }
+
+    function shuffleCards() { db.sort(() => Math.random() - 0.5); renderCardsTab(); showToast("Перемешано"); closeMenu(); }
+    
+    function toggleMenu(e) { e.stopPropagation(); document.getElementById('fabMenu').classList.toggle('show'); document.getElementById('fabMain').innerText = document.getElementById('fabMenu').classList.contains('show') ? '✕' : '☰'; }
+    function closeMenu() { const menu = document.getElementById('fabMenu'); if(menu) menu.classList.remove('show'); document.getElementById('fabMain').innerText = '☰'; }
+
+    function downloadJSON(obj, name) {
+        const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(obj));
+        const a = document.createElement('a'); a.href = dataStr; a.download = name; a.click();
+    }
+
+    function exportData() {
+        const exportObj = { version: 2, folders: folders, cards: db };
+        downloadJSON(exportObj, "wordflow_full_backup.json");
+        closeMenu();
+    }
+
+    function importData(e) {
+        const file = e.target.files[0]; const reader = new FileReader();
+        reader.onload = (ev) => {
+            try {
+                const data = JSON.parse(ev.target.result);
+                if (data.folders) data.folders.forEach(f => { if(!folders.includes(f)) folders.push(f); });
+                let newCards = data.cards || data; if(!Array.isArray(newCards)) newCards = [];
+                newCards.forEach(c => {
+                    if(!c.folder || !folders.includes(c.folder)) c.folder = 'Общая';
+                    c.id = Date.now() + Math.floor(Math.random() * 1000); db.unshift(c);
+                });
+                saveFolders(); sync(); updateFolderSelects();
+                if (activeFolder === null && document.getElementById('cards').classList.contains('active')) renderCardsTab();
+                showToast(`Импорт: ${newCards.length} слов`);
+            } catch (err) { showToast("Ошибка файла", true); }
+        };
+        reader.readAsText(file); closeMenu();
+    }
+
+    function showToast(m, err) {
+        const t = document.getElementById('toast'); t.innerText = m;
+        t.style.background = err ? 'var(--danger)' : 'var(--success)';
+        t.style.display = 'block'; setTimeout(() => t.style.display = 'none', 2000);
+    }
+
+    function play(t) { const m = new SpeechSynthesisUtterance(t); m.lang = 'en-US'; speechSynthesis.speak(m); }
+</script>
+</body>
+</html>
